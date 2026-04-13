@@ -48,6 +48,49 @@
 
         <aside class="control-panel">
           <div class="control-group">
+            <label for="rule-select">Life-like Rule</label>
+            <select id="rule-select">
+              <optgroup label="Classic">
+                <option value="conway">Conway's Life</option>
+              </optgroup>
+              <optgroup label="Growth / Organic">
+                <option value="highlife">HighLife</option>
+                <option value="drylife">DryLife</option>
+                <option value="pedestrian-life">Pedestrian Life</option>
+                <option value="eight-life">EightLife</option>
+                <option value="dynamic-life">Dynamic Life</option>
+              </optgroup>
+              <optgroup label="Replication & Symmetry">
+                <option value="replicator">Replicator</option>
+                <option value="day-and-night">Day & Night</option>
+                <option value="two-by-two">2x2 Life</option>
+              </optgroup>
+              <optgroup label="Explosive / Chaos">
+                <option value="seeds">Seeds</option>
+                <option value="diamoeba">Diamoeba</option>
+                <option value="life-without-death">Life Without Death</option>
+                <option value="anneal">Anneal</option>
+              </optgroup>
+              <optgroup label="Maze / Stable">
+                <option value="maze">Maze</option>
+                <option value="life-34">34 Life</option>
+              </optgroup>
+            </select>
+            <div class="rule-card">
+              <div class="rule-header">
+                <strong id="rule-name">Conway's Life</strong>
+                <span id="rule-code" class="rule-code">B3/S23</span>
+              </div>
+              <p id="rule-summary" class="rule-summary">Birth: 3 | Survival: 2, 3</p>
+              <p id="rule-description" class="rule-description">
+                Classic balance of still lifes, oscillators, and gliders.
+              </p>
+              <p id="rule-warning" class="rule-warning" hidden></p>
+              <button id="invert-grid" class="ghost">Invert Grid</button>
+            </div>
+          </div>
+
+          <div class="control-group">
             <label for="preset-select">Preset Pattern</label>
             <select id="preset-select">
               <option value="random">Random Soup</option>
@@ -105,10 +148,10 @@
           </div>
 
           <div class="legend">
-            <h2>Rules</h2>
-            <p>A live cell survives with 2 or 3 neighbors.</p>
-            <p>A dead cell is born with exactly 3 neighbors.</p>
-            <p>Anything else fades back into the void.</p>
+            <h2>Tips</h2>
+            <p>Growth rules stay close to Conway but spread harder and feel more alive.</p>
+            <p>Replication rules reward symmetry and make inversion experiments interesting.</p>
+            <p>Explosive rules can lag at high density, so start lower and scale up carefully.</p>
           </div>
         </aside>
       </section>

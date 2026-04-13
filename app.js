@@ -9,6 +9,14 @@ const statusLabelEl = document.getElementById("status-label");
 const populationDeltaEl = document.getElementById("population-delta");
 const boardHintEl = document.getElementById("board-hint");
 
+const ruleSelect = document.getElementById("rule-select");
+const ruleNameEl = document.getElementById("rule-name");
+const ruleCodeEl = document.getElementById("rule-code");
+const ruleSummaryEl = document.getElementById("rule-summary");
+const ruleDescriptionEl = document.getElementById("rule-description");
+const ruleWarningEl = document.getElementById("rule-warning");
+const invertGridButton = document.getElementById("invert-grid");
+
 const presetSelect = document.getElementById("preset-select");
 const loadPresetButton = document.getElementById("load-preset");
 const randomMethuselahButton = document.getElementById("random-methuselah");
@@ -40,6 +48,88 @@ const NEIGHBOR_OFFSETS = [
 ];
 
 const METHUSELAH_PATTERNS = ["r-pentomino", "acorn", "diehard"];
+
+const RULESET_DEFINITIONS = {
+  conway: {
+    label: "Conway's Life",
+    code: "B3/S23",
+    description: "Classic balance of still lifes, oscillators, and gliders.",
+  },
+  highlife: {
+    label: "HighLife",
+    code: "B36/S23",
+    description: "Near-Life growth rule with the famous replicator and frequent glider traffic.",
+  },
+  drylife: {
+    label: "DryLife",
+    code: "B37/S23",
+    description: "Drier than Conway but still very mobile, with more spaceships and controlled chaos.",
+  },
+  "pedestrian-life": {
+    label: "Pedestrian Life",
+    code: "B38/S23",
+    description: "Encourages slower moving spaceships and easily observed drifting structures.",
+  },
+  "eight-life": {
+    label: "EightLife",
+    code: "B3/S238",
+    description: "Extra survival at 8 neighbors makes denser ecosystems and new still-life families.",
+  },
+  "dynamic-life": {
+    label: "Dynamic Life",
+    code: "B356/S23",
+    description: "Aggressive but still structured, with strong growth and intricate moving fronts.",
+  },
+  replicator: {
+    label: "Replicator",
+    code: "B1357/S1357",
+    description: "Fredkin-style symmetry where many seeds self-copy in striking ways.",
+  },
+  "day-and-night": {
+    label: "Day & Night",
+    code: "B3678/S34678",
+    description: "Life/death symmetric rule that stays visually rich even when the grid is inverted.",
+  },
+  "two-by-two": {
+    label: "2x2 Life",
+    code: "B36/S125",
+    description: "Blocky transformations dominate here, producing unusual square-centric evolution.",
+  },
+  seeds: {
+    label: "Seeds",
+    code: "B2/S",
+    description: "Pure birth explosions with no survivors, like a fireworks field of diamonds.",
+    warning: "Explosive rule. Start around 6-10% density to avoid runaway growth and frame drops.",
+  },
+  diamoeba: {
+    label: "Diamoeba",
+    code: "B35678/S5678",
+    description: "Builds large pulsing diamond masses with turbulent outer edges.",
+    warning: "Explosive rule. Lower seed density helps the shapes emerge before the board saturates.",
+  },
+  "life-without-death": {
+    label: "Life Without Death",
+    code: "B3/S012345678",
+    description: "Nothing ever dies, so the world grows outward like branching coral or vines.",
+    warning: "Permanent growth rule. Use sparse seeds or small patterns or the board will fill quickly.",
+  },
+  anneal: {
+    label: "Anneal",
+    code: "B4678/S35678",
+    description: "Organic, smoothing dynamics that feel closer to a physical process than classic Life.",
+    warning: "High-density runs can get heavy. Start modestly and raise the seed density gradually.",
+  },
+  maze: {
+    label: "Maze",
+    code: "B3/S12345678",
+    description: "Slowly spreads into stable maze-like corridors and walls.",
+  },
+  "life-34": {
+    label: "34 Life",
+    code: "B34/S34",
+    description: "Oscillator-rich rule with lively local motion and bursts in larger soups.",
+  },
+};
 
 const PATTERNS = {
   glider: [
@@ -123,6 +213,38 @@ const PATTERNS = {
   ],
 };
 
+function createRuleMask(digits) {
+  const mask = Array(9).fill(false);
+  for (const digit of digits) {
+    if (digit >= 0 && digit <= 8) {
+      mask[digit] = true;
+    }
+  }
+  return mask;
+}
+
+function parseRuleCode(code) {
+  const normalizedCode = code.toUpperCase();
+  const [birthPart, survivalPart] = normalizedCode.split("/");
+  const birthDigits = birthPart.replace("B", "").split("").filter(Boolean).map(Number);
+  const survivalDigits = survivalPart.replace("S", "").split("").filter(Boolean).map(Number);
+
+  return {
+    code: normalizedCode,
+    birthDigits,
+    survivalDigits,
+    birthMask: createRuleMask(birthDigits),
+    survivalMask: createRuleMask(survivalDigits),
+  };
+}
+
+const RULESETS = Object.fromEntries(
+  Object.entries(RULESET_DEFINITIONS).map(([key, definition]) => [
+    key,
+    { ...definition, ...parseRuleCode(definition.code) },
+  ])
+);
+
 const state = {
   columns: 80,
   rows: 50,
@@ -139,6 +261,8 @@ const state = {
   aliveCount: 0,
   drawValue: 1,
   isPainting: false,
+  ruleKey: "conway",
+  ruleset: RULESETS.conway,
   grid: [],
   renderedGrid: [],
 };
@@ -172,6 +296,40 @@ function isInsideBoard(column, row) {
 
 function wrapCoordinate(value, size) {
   return (value + size) % size;
+}
+
+function formatDigits(digits) {
+  return digits.length > 0 ? digits.join(", ") : "none";
+}
+
+function updateRulePresentation() {
+  const { ruleset } = state;
+  const densityPercent = Math.round(state.density * 100);
+
+  ruleSelect.value = state.ruleKey;
+  ruleNameEl.textContent = ruleset.label;
+  ruleCodeEl.textContent = ruleset.code;
+  ruleSummaryEl.textContent = `Birth: ${formatDigits(ruleset.birthDigits)} | Survival: ${formatDigits(ruleset.survivalDigits)}`;
+  ruleDescriptionEl.textContent = ruleset.description;
+
+  if (ruleset.warning) {
+    ruleWarningEl.hidden = false;
+    ruleWarningEl.textContent = `${ruleset.warning} Current seed density: ${densityPercent}%.`;
+  } else {
+    ruleWarningEl.hidden = true;
+    ruleWarningEl.textContent = "";
+  }
+}
+
+function setRuleset(ruleKey) {
+  const nextRuleset = RULESETS[ruleKey];
+  if (!nextRuleset) {
+    return;
+  }
+
+  state.ruleKey = ruleKey;
+  state.ruleset = nextRuleset;
+  updateRulePresentation();
 }
 
 function countBoundedNeighbors(column, row) {
@@ -449,6 +607,25 @@ function clearGrid() {
   draw(null, true);
 }
 
+function invertGrid() {
+  const nextGrid = createGrid(state.columns, state.rows);
+  let nextAliveCount = 0;
+
+  for (let row = 0; row < state.rows; row += 1) {
+    for (let column = 0; column < state.columns; column += 1) {
+      const nextValue = state.grid[row][column] === 1 ? 0 : 1;
+      nextGrid[row][column] = nextValue;
+      nextAliveCount += nextValue;
+    }
+  }
+
+  state.grid = nextGrid;
+  state.aliveCount = nextAliveCount;
+  state.previousAliveCount = nextAliveCount;
+  updateHud();
+  draw(null, true);
+}
+
 function placePattern(name) {
   if (name === "random") {
     randomizeGrid();
@@ -485,8 +662,8 @@ function stepSimulation() {
     for (let column = 0; column < state.columns; column += 1) {
       const currentValue = state.grid[row][column];
       const neighbors = countNeighbors(column, row);
-      const survives = currentValue === 1 && (neighbors === 2 || neighbors === 3);
-      const isBorn = currentValue === 0 && neighbors === 3;
+      const survives = currentValue === 1 && state.ruleset.survivalMask[neighbors];
+      const isBorn = currentValue === 0 && state.ruleset.birthMask[neighbors];
       const nextValue = survives || isBorn ? 1 : 0;
 
       nextGrid[row][column] = nextValue;
@@ -513,8 +690,8 @@ function updateHud() {
   statusLabelEl.textContent = state.running ? "Running" : "Paused";
   populationDeltaEl.textContent = `Population delta: ${delta >= 0 ? "+" : ""}${delta}`;
   boardHintEl.textContent = state.running
-    ? "Click or drag to intervene mid-simulation. Shift-drag erases."
-    : "Click or drag to place life. Shift-drag erases.";
+    ? `Running ${state.ruleset.label}. Click or drag to intervene. Shift-drag erases.`
+    : `Paused on ${state.ruleset.code}. Click or drag to place life. Shift-drag erases.`;
 
   toggleRunButton.textContent = state.running ? "Pause" : "Start";
   state.previousAliveCount = state.aliveCount;
@@ -579,8 +756,14 @@ stepButton.addEventListener("click", () => {
 
 randomizeButton.addEventListener("click", randomizeGrid);
 clearButton.addEventListener("click", clearGrid);
+invertGridButton.addEventListener("click", invertGrid);
 loadPresetButton.addEventListener("click", () => placePattern(presetSelect.value));
 randomMethuselahButton.addEventListener("click", loadRandomMethuselah);
+
+ruleSelect.addEventListener("change", (event) => {
+  setRuleset(event.target.value);
+  updateHud();
+});
 
 speedRange.addEventListener("input", (event) => {
   state.speed = Number(event.target.value);
@@ -590,6 +773,7 @@ speedRange.addEventListener("input", (event) => {
 densityRange.addEventListener("input", (event) => {
   state.density = Number(event.target.value) / 100;
   densityValue.textContent = event.target.value;
+  updateRulePresentation();
 });
 
 cellRange.addEventListener("input", (event) => {
@@ -646,12 +830,17 @@ window.addEventListener("keydown", (event) => {
   if (key === "c") {
     clearGrid();
   }
+
+  if (key === "i") {
+    invertGrid();
+  }
 });
 
 speedValue.textContent = String(state.speed);
 densityValue.textContent = String(Number(densityRange.value));
 cellValue.textContent = String(state.cellSize);
 
+setRuleset("conway");
 resizeBoard();
 placePattern("gosper-gun");
 window.requestAnimationFrame(animationLoop);
