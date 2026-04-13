@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Conway Legend</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <section class="intro">
+        <p class="eyebrow">Cellular Automata Playground</p>
+        <h1>Conway Legend</h1>
+        <p class="lead">
+          A browser recreation of Conway's Game of Life with live painting,
+          classic patterns, and a simulation loop you can push into chaos.
+        </p>
+
+        <div class="stats" aria-label="Simulation stats">
+          <article class="stat-card">
+            <span class="stat-label">Generation</span>
+            <strong class="stat-value" id="generation">0</strong>
+          </article>
+          <article class="stat-card">
+            <span class="stat-label">Alive Cells</span>
+            <strong class="stat-value" id="alive-count">0</strong>
+          </article>
+          <article class="stat-card">
+            <span class="stat-label">Status</span>
+            <strong class="stat-value" id="status-label">Paused</strong>
+          </article>
+        </div>
+      </section>
+
+      <section class="workspace">
+        <div class="board-panel">
+          <canvas
+            id="life-canvas"
+            width="960"
+            height="600"
+            aria-label="Conway game board"
+          ></canvas>
+          <div class="board-caption">
+            <p id="board-hint">Click or drag to place life. Shift-drag erases.</p>
+            <p id="population-delta">Population delta: 0</p>
+          </div>
+        </div>
+
+        <aside class="control-panel">
+          <div class="control-group">
+            <label for="preset-select">Preset Pattern</label>
+            <select id="preset-select">
+              <option value="random">Random Soup</option>
+              <option value="glider">Glider</option>
+              <option value="pulsar">Pulsar</option>
+              <option value="gosper-gun">Gosper Glider Gun</option>
+              <option value="lwss">Lightweight Spaceship</option>
+            </select>
+            <button id="load-preset" class="secondary">Load Preset</button>
+          </div>
+
+          <div class="control-group buttons">
+            <button id="toggle-run" class="primary">Start</button>
+            <button id="step-once" class="secondary">Step</button>
+            <button id="randomize" class="secondary">Randomize</button>
+            <button id="clear-board" class="ghost">Clear</button>
+          </div>
+
+          <div class="control-group">
+            <label for="speed-range">Speed <span id="speed-value">12</span> gen/s</label>
+            <input id="speed-range" type="range" min="2" max="30" value="12" />
+          </div>
+
+          <div class="control-group">
+            <label for="density-range">Seed Density <span id="density-value">27</span>%</label>
+            <input id="density-range" type="range" min="5" max="60" value="27" />
+          </div>
+
+          <div class="control-group">
+            <label for="cell-range">Cell Size <span id="cell-value">12</span> px</label>
+            <input id="cell-range" type="range" min="8" max="20" value="12" />
+          </div>
+
+          <div class="control-group toggles">
+            <label class="toggle">
+              <input id="wrap-toggle" type="checkbox" checked />
+              <span>Wrap board edges</span>
+            </label>
+            <label class="toggle">
+              <input id="grid-toggle" type="checkbox" checked />
+              <span>Show grid</span>
+            </label>
+          </div>
+
+          <div class="legend">
+            <h2>Rules</h2>
+            <p>A live cell survives with 2 or 3 neighbors.</p>
+            <p>A dead cell is born with exactly 3 neighbors.</p>
+            <p>Anything else fades back into the void.</p>
+          </div>
+        </aside>
+      </section>
+    </main>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
