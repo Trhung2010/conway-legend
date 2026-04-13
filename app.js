@@ -1,5 +1,7 @@
 const canvas = document.getElementById("life-canvas");
 const context = canvas.getContext("2d");
+const backgroundCanvas = document.createElement("canvas");
+const backgroundContext = backgroundCanvas.getContext("2d");
 
 const generationEl = document.getElementById("generation");
 const aliveCountEl = document.getElementById("alive-count");
@@ -9,6 +11,7 @@ const boardHintEl = document.getElementById("board-hint");
 
 const presetSelect = document.getElementById("preset-select");
 const loadPresetButton = document.getElementById("load-preset");
+const randomMethuselahButton = document.getElementById("random-methuselah");
 const toggleRunButton = document.getElementById("toggle-run");
 const stepButton = document.getElementById("step-once");
 const randomizeButton = document.getElementById("randomize");
@@ -19,10 +22,24 @@ const densityRange = document.getElementById("density-range");
 const cellRange = document.getElementById("cell-range");
 const wrapToggle = document.getElementById("wrap-toggle");
 const gridToggle = document.getElementById("grid-toggle");
+const preserveResizeToggle = document.getElementById("preserve-resize-toggle");
 
 const speedValue = document.getElementById("speed-value");
 const densityValue = document.getElementById("density-value");
 const cellValue = document.getElementById("cell-value");
+
+const NEIGHBOR_OFFSETS = [
+  [-1, -1],
+  [0, -1],
+  [1, -1],
+  [-1, 0],
+  [1, 0],
+  [-1, 1],
+  [0, 1],
+  [1, 1],
+];
+
+const METHUSELAH_PATTERNS = ["r-pentomino", "acorn", "diehard"];
 
 const PATTERNS = {
   glider: [
@@ -31,6 +48,24 @@ const PATTERNS = {
     [0, 2],
     [1, 2],
     [2, 2],
+  ],
+  toad: [
+    [1, 0],
+    [2, 0],
+    [3, 0],
+    [0, 1],
+    [1, 1],
+    [2, 1],
+  ],
+  beacon: [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+    [1, 1],
+    [2, 2],
+    [3, 2],
+    [2, 3],
+    [3, 3],
   ],
   pulsar: [
     [2, 0], [3, 0], [4, 0], [8, 0], [9, 0], [10, 0],
@@ -43,6 +78,31 @@ const PATTERNS = {
     [0, 9], [5, 9], [7, 9], [12, 9],
     [0, 10], [5, 10], [7, 10], [12, 10],
     [2, 12], [3, 12], [4, 12], [8, 12], [9, 12], [10, 12],
+  ],
+  "r-pentomino": [
+    [1, 0],
+    [2, 0],
+    [0, 1],
+    [1, 1],
+    [1, 2],
+  ],
+  acorn: [
+    [1, 0],
+    [3, 1],
+    [0, 2],
+    [1, 2],
+    [4, 2],
+    [5, 2],
+    [6, 2],
+  ],
+  diehard: [
+    [6, 0],
+    [0, 1],
+    [1, 1],
+    [1, 2],
+    [5, 2],
+    [6, 2],
+    [7, 2],
   ],
   "gosper-gun": [
     [24, 0],
@@ -71,52 +131,322 @@ const state = {
   density: Number(densityRange.value) / 100,
   wrap: wrapToggle.checked,
   showGrid: gridToggle.checked,
+  preserveOnResize: preserveResizeToggle.checked,
   running: false,
   generation: 0,
   lastStepTime: 0,
   previousAliveCount: 0,
+  aliveCount: 0,
   drawValue: 1,
   isPainting: false,
   grid: [],
+  renderedGrid: [],
 };
 
 function createGrid(columns, rows, fillValue = 0) {
   return Array.from({ length: rows }, () => Array(columns).fill(fillValue));
 }
 
+function cloneGrid(grid) {
+  return grid.map((row) => row.slice());
+}
+
+function countAlive(grid) {
+  let alive = 0;
+  for (const row of grid) {
+    for (const cell of row) {
+      alive += cell;
+    }
+  }
+  return alive;
+}
+
+function isInsideBoard(column, row) {
+  return (
+    column >= 0 &&
+    column < state.columns &&
+    row >= 0 &&
+    row < state.rows
+  );
+}
+
+function wrapCoordinate(value, size) {
+  return (value + size) % size;
+}
+
+function countBoundedNeighbors(column, row) {
+  let neighbors = 0;
+
+  for (const [columnOffset, rowOffset] of NEIGHBOR_OFFSETS) {
+    const nextColumn = column + columnOffset;
+    const nextRow = row + rowOffset;
+
+    if (!isInsideBoard(nextColumn, nextRow)) {
+      continue;
+    }
+
+    neighbors += state.grid[nextRow][nextColumn];
+  }
+
+  return neighbors;
+}
+
+function countWrappedNeighbors(column, row) {
+  let neighbors = 0;
+
+  for (const [columnOffset, rowOffset] of NEIGHBOR_OFFSETS) {
+    const wrappedColumn = wrapCoordinate(column + columnOffset, state.columns);
+    const wrappedRow = wrapCoordinate(row + rowOffset, state.rows);
+    neighbors += state.grid[wrappedRow][wrappedColumn];
+  }
+
+  return neighbors;
+}
+
+function countNeighbors(column, row) {
+  return state.wrap
+    ? countWrappedNeighbors(column, row)
+    : countBoundedNeighbors(column, row);
+}
+
+function drawGridLines(targetContext) {
+  if (!state.showGrid) {
+    return;
+  }
+
+  targetContext.strokeStyle = "rgba(255, 255, 255, 0.06)";
+  targetContext.lineWidth = 1;
+
+  for (let column = 0; column <= state.columns; column += 1) {
+    const x = column * state.cellSize + 0.5;
+    targetContext.beginPath();
+    targetContext.moveTo(x, 0);
+    targetContext.lineTo(x, state.rows * state.cellSize);
+    targetContext.stroke();
+  }
+
+  for (let row = 0; row <= state.rows; row += 1) {
+    const y = row * state.cellSize + 0.5;
+    targetContext.beginPath();
+    targetContext.moveTo(0, y);
+    targetContext.lineTo(state.columns * state.cellSize, y);
+    targetContext.stroke();
+  }
+}
+
+function paintBackground() {
+  backgroundCanvas.width = canvas.width;
+  backgroundCanvas.height = canvas.height;
+
+  const gradient = backgroundContext.createLinearGradient(0, 0, canvas.width, canvas.height);
+  gradient.addColorStop(0, "#15201b");
+  gradient.addColorStop(1, "#101814");
+
+  backgroundContext.clearRect(0, 0, canvas.width, canvas.height);
+  backgroundContext.fillStyle = gradient;
+  backgroundContext.fillRect(0, 0, canvas.width, canvas.height);
+  drawGridLines(backgroundContext);
+}
+
+function paintLiveCell(targetContext, column, row) {
+  const x = column * state.cellSize;
+  const y = row * state.cellSize;
+  const inset = Math.max(1, Math.floor(state.cellSize * 0.08));
+
+  targetContext.fillStyle = "rgba(255, 222, 163, 0.22)";
+  targetContext.fillRect(x + inset, y + inset, state.cellSize - inset * 2, state.cellSize - inset * 2);
+
+  targetContext.fillStyle = "#64d4a4";
+  targetContext.fillRect(
+    x + inset + 1,
+    y + inset + 1,
+    state.cellSize - (inset + 1) * 2,
+    state.cellSize - (inset + 1) * 2
+  );
+}
+
+function redrawBoard() {
+  paintBackground();
+  context.drawImage(backgroundCanvas, 0, 0);
+
+  for (let row = 0; row < state.rows; row += 1) {
+    for (let column = 0; column < state.columns; column += 1) {
+      if (state.grid[row][column] === 1) {
+        paintLiveCell(context, column, row);
+      }
+    }
+  }
+
+  state.renderedGrid = cloneGrid(state.grid);
+}
+
+function redrawChangedCells(changedCells) {
+  for (const { column, row } of changedCells) {
+    const x = column * state.cellSize;
+    const y = row * state.cellSize;
+
+    context.drawImage(
+      backgroundCanvas,
+      x,
+      y,
+      state.cellSize,
+      state.cellSize,
+      x,
+      y,
+      state.cellSize,
+      state.cellSize
+    );
+
+    if (state.grid[row][column] === 1) {
+      paintLiveCell(context, column, row);
+    }
+
+    state.renderedGrid[row][column] = state.grid[row][column];
+  }
+}
+
+function draw(changedCells = null, forceFullRedraw = false) {
+  const renderedRows = state.renderedGrid.length;
+  const renderedColumns = renderedRows > 0 ? state.renderedGrid[0].length : 0;
+  const needsFullRedraw =
+    forceFullRedraw ||
+    renderedRows !== state.rows ||
+    renderedColumns !== state.columns;
+
+  if (needsFullRedraw) {
+    redrawBoard();
+    return;
+  }
+
+  if (!changedCells || changedCells.length === 0) {
+    return;
+  }
+
+  redrawChangedCells(changedCells);
+}
+
+function createPatternGrid(pattern) {
+  const nextGrid = createGrid(state.columns, state.rows);
+  let aliveCount = 0;
+
+  if (!pattern || pattern.length === 0) {
+    return { nextGrid, aliveCount };
+  }
+
+  const patternWidth = Math.max(...pattern.map(([x]) => x)) + 1;
+  const patternHeight = Math.max(...pattern.map(([, y]) => y)) + 1;
+  const offsetX = Math.floor((state.columns - patternWidth) / 2);
+  const offsetY = Math.floor((state.rows - patternHeight) / 2);
+
+  for (const [x, y] of pattern) {
+    const column = offsetX + x;
+    const row = offsetY + y;
+
+    if (!isInsideBoard(column, row)) {
+      continue;
+    }
+
+    if (nextGrid[row][column] === 0) {
+      nextGrid[row][column] = 1;
+      aliveCount += 1;
+    }
+  }
+
+  return { nextGrid, aliveCount };
+}
+
+function createResizedGrid(previousGrid, nextColumns, nextRows) {
+  const nextGrid = createGrid(nextColumns, nextRows);
+
+  if (previousGrid.length === 0) {
+    return nextGrid;
+  }
+
+  const previousRows = previousGrid.length;
+  const previousColumns = previousGrid[0].length;
+
+  if (previousRows === nextRows && previousColumns === nextColumns) {
+    return cloneGrid(previousGrid);
+  }
+
+  const columnShift = (nextColumns - previousColumns) / 2;
+  const rowShift = (nextRows - previousRows) / 2;
+
+  for (let row = 0; row < previousRows; row += 1) {
+    for (let column = 0; column < previousColumns; column += 1) {
+      if (previousGrid[row][column] === 0) {
+        continue;
+      }
+
+      const nextColumn = Math.round(column + columnShift);
+      const nextRow = Math.round(row + rowShift);
+
+      if (
+        nextColumn >= 0 &&
+        nextColumn < nextColumns &&
+        nextRow >= 0 &&
+        nextRow < nextRows
+      ) {
+        nextGrid[nextRow][nextColumn] = 1;
+      }
+    }
+  }
+
+  return nextGrid;
+}
+
 function resizeBoard() {
-  state.cellSize = Number(cellRange.value);
-  state.columns = Math.max(20, Math.floor(canvas.width / state.cellSize));
-  state.rows = Math.max(20, Math.floor(canvas.height / state.cellSize));
-  state.grid = createGrid(state.columns, state.rows);
-  state.generation = 0;
-  state.previousAliveCount = 0;
+  const previousGrid = state.grid.length > 0 ? cloneGrid(state.grid) : [];
+  const nextCellSize = Number(cellRange.value);
+  const nextColumns = Math.max(20, Math.floor(canvas.width / nextCellSize));
+  const nextRows = Math.max(20, Math.floor(canvas.height / nextCellSize));
+  const shouldPreservePattern = state.preserveOnResize && previousGrid.length > 0;
+
+  state.cellSize = nextCellSize;
+  state.columns = nextColumns;
+  state.rows = nextRows;
+  state.grid = shouldPreservePattern
+    ? createResizedGrid(previousGrid, nextColumns, nextRows)
+    : createGrid(nextColumns, nextRows);
+  state.renderedGrid = createGrid(nextColumns, nextRows);
+  state.aliveCount = countAlive(state.grid);
+
+  if (!shouldPreservePattern) {
+    state.generation = 0;
+  }
+
+  state.previousAliveCount = state.aliveCount;
   updateHud();
-  draw();
+  draw(null, true);
 }
 
 function randomizeGrid() {
   const nextGrid = createGrid(state.columns, state.rows);
+  let aliveCount = 0;
 
   for (let row = 0; row < state.rows; row += 1) {
     for (let column = 0; column < state.columns; column += 1) {
-      nextGrid[row][column] = Math.random() < state.density ? 1 : 0;
+      const alive = Math.random() < state.density ? 1 : 0;
+      nextGrid[row][column] = alive;
+      aliveCount += alive;
     }
   }
 
   state.grid = nextGrid;
   state.generation = 0;
-  state.previousAliveCount = countAlive(state.grid);
+  state.aliveCount = aliveCount;
+  state.previousAliveCount = aliveCount;
   updateHud();
-  draw();
+  draw(null, true);
 }
 
 function clearGrid() {
   state.grid = createGrid(state.columns, state.rows);
   state.generation = 0;
+  state.aliveCount = 0;
   state.previousAliveCount = 0;
   updateHud();
-  draw();
+  draw(null, true);
 }
 
 function placePattern(name) {
@@ -130,95 +460,56 @@ function placePattern(name) {
     return;
   }
 
-  clearGrid();
-
-  const patternWidth = Math.max(...pattern.map(([x]) => x)) + 1;
-  const patternHeight = Math.max(...pattern.map(([, y]) => y)) + 1;
-  const offsetX = Math.floor((state.columns - patternWidth) / 2);
-  const offsetY = Math.floor((state.rows - patternHeight) / 2);
-
-  for (const [x, y] of pattern) {
-    const column = offsetX + x;
-    const row = offsetY + y;
-    if (row >= 0 && row < state.rows && column >= 0 && column < state.columns) {
-      state.grid[row][column] = 1;
-    }
-  }
-
-  state.previousAliveCount = countAlive(state.grid);
+  const { nextGrid, aliveCount } = createPatternGrid(pattern);
+  state.grid = nextGrid;
+  state.generation = 0;
+  state.aliveCount = aliveCount;
+  state.previousAliveCount = aliveCount;
   updateHud();
-  draw();
+  draw(null, true);
 }
 
-function countAlive(grid) {
-  let alive = 0;
-  for (const row of grid) {
-    for (const cell of row) {
-      alive += cell;
-    }
-  }
-  return alive;
-}
-
-function countNeighbors(column, row) {
-  let neighbors = 0;
-
-  for (let rowOffset = -1; rowOffset <= 1; rowOffset += 1) {
-    for (let columnOffset = -1; columnOffset <= 1; columnOffset += 1) {
-      if (rowOffset === 0 && columnOffset === 0) {
-        continue;
-      }
-
-      let nextColumn = column + columnOffset;
-      let nextRow = row + rowOffset;
-
-      if (state.wrap) {
-        nextColumn = (nextColumn + state.columns) % state.columns;
-        nextRow = (nextRow + state.rows) % state.rows;
-      }
-
-      if (
-        nextColumn >= 0 &&
-        nextColumn < state.columns &&
-        nextRow >= 0 &&
-        nextRow < state.rows
-      ) {
-        neighbors += state.grid[nextRow][nextColumn];
-      }
-    }
-  }
-
-  return neighbors;
+function loadRandomMethuselah() {
+  const randomIndex = Math.floor(Math.random() * METHUSELAH_PATTERNS.length);
+  const presetName = METHUSELAH_PATTERNS[randomIndex];
+  presetSelect.value = presetName;
+  placePattern(presetName);
 }
 
 function stepSimulation() {
   const nextGrid = createGrid(state.columns, state.rows);
+  const changedCells = [];
+  let nextAliveCount = 0;
 
   for (let row = 0; row < state.rows; row += 1) {
     for (let column = 0; column < state.columns; column += 1) {
-      const alive = state.grid[row][column] === 1;
+      const currentValue = state.grid[row][column];
       const neighbors = countNeighbors(column, row);
+      const survives = currentValue === 1 && (neighbors === 2 || neighbors === 3);
+      const isBorn = currentValue === 0 && neighbors === 3;
+      const nextValue = survives || isBorn ? 1 : 0;
 
-      if (alive && (neighbors === 2 || neighbors === 3)) {
-        nextGrid[row][column] = 1;
-      } else if (!alive && neighbors === 3) {
-        nextGrid[row][column] = 1;
+      nextGrid[row][column] = nextValue;
+      nextAliveCount += nextValue;
+
+      if (nextValue !== currentValue) {
+        changedCells.push({ column, row });
       }
     }
   }
 
   state.grid = nextGrid;
+  state.aliveCount = nextAliveCount;
   state.generation += 1;
   updateHud();
-  draw();
+  draw(changedCells);
 }
 
 function updateHud() {
-  const aliveCount = countAlive(state.grid);
-  const delta = aliveCount - state.previousAliveCount;
+  const delta = state.aliveCount - state.previousAliveCount;
 
   generationEl.textContent = String(state.generation);
-  aliveCountEl.textContent = aliveCount.toLocaleString();
+  aliveCountEl.textContent = state.aliveCount.toLocaleString();
   statusLabelEl.textContent = state.running ? "Running" : "Paused";
   populationDeltaEl.textContent = `Population delta: ${delta >= 0 ? "+" : ""}${delta}`;
   boardHintEl.textContent = state.running
@@ -226,70 +517,7 @@ function updateHud() {
     : "Click or drag to place life. Shift-drag erases.";
 
   toggleRunButton.textContent = state.running ? "Pause" : "Start";
-  state.previousAliveCount = aliveCount;
-}
-
-function drawGridLines() {
-  if (!state.showGrid) {
-    return;
-  }
-
-  context.strokeStyle = "rgba(255, 255, 255, 0.06)";
-  context.lineWidth = 1;
-
-  for (let column = 0; column <= state.columns; column += 1) {
-    const x = column * state.cellSize + 0.5;
-    context.beginPath();
-    context.moveTo(x, 0);
-    context.lineTo(x, state.rows * state.cellSize);
-    context.stroke();
-  }
-
-  for (let row = 0; row <= state.rows; row += 1) {
-    const y = row * state.cellSize + 0.5;
-    context.beginPath();
-    context.moveTo(0, y);
-    context.lineTo(state.columns * state.cellSize, y);
-    context.stroke();
-  }
-}
-
-function drawCells() {
-  for (let row = 0; row < state.rows; row += 1) {
-    for (let column = 0; column < state.columns; column += 1) {
-      if (state.grid[row][column] === 0) {
-        continue;
-      }
-
-      const x = column * state.cellSize;
-      const y = row * state.cellSize;
-      const inset = Math.max(1, Math.floor(state.cellSize * 0.08));
-
-      context.fillStyle = "rgba(255, 222, 163, 0.22)";
-      context.fillRect(x + inset, y + inset, state.cellSize - inset * 2, state.cellSize - inset * 2);
-
-      context.fillStyle = "#64d4a4";
-      context.fillRect(
-        x + inset + 1,
-        y + inset + 1,
-        state.cellSize - (inset + 1) * 2,
-        state.cellSize - (inset + 1) * 2
-      );
-    }
-  }
-}
-
-function draw() {
-  context.clearRect(0, 0, canvas.width, canvas.height);
-
-  const gradient = context.createLinearGradient(0, 0, canvas.width, canvas.height);
-  gradient.addColorStop(0, "#15201b");
-  gradient.addColorStop(1, "#101814");
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, canvas.width, canvas.height);
-
-  drawGridLines();
-  drawCells();
+  state.previousAliveCount = state.aliveCount;
 }
 
 function animationLoop(timestamp) {
@@ -321,18 +549,19 @@ function pointerToCell(event) {
 function paintCell(event) {
   const { column, row } = pointerToCell(event);
 
-  if (
-    column < 0 ||
-    column >= state.columns ||
-    row < 0 ||
-    row >= state.rows
-  ) {
+  if (!isInsideBoard(column, row)) {
+    return;
+  }
+
+  const currentValue = state.grid[row][column];
+  if (currentValue === state.drawValue) {
     return;
   }
 
   state.grid[row][column] = state.drawValue;
+  state.aliveCount += state.drawValue === 1 ? 1 : -1;
   updateHud();
-  draw();
+  draw([{ column, row }]);
 }
 
 toggleRunButton.addEventListener("click", () => {
@@ -351,6 +580,7 @@ stepButton.addEventListener("click", () => {
 randomizeButton.addEventListener("click", randomizeGrid);
 clearButton.addEventListener("click", clearGrid);
 loadPresetButton.addEventListener("click", () => placePattern(presetSelect.value));
+randomMethuselahButton.addEventListener("click", loadRandomMethuselah);
 
 speedRange.addEventListener("input", (event) => {
   state.speed = Number(event.target.value);
@@ -373,7 +603,11 @@ wrapToggle.addEventListener("change", (event) => {
 
 gridToggle.addEventListener("change", (event) => {
   state.showGrid = event.target.checked;
-  draw();
+  draw(null, true);
+});
+
+preserveResizeToggle.addEventListener("change", (event) => {
+  state.preserveOnResize = event.target.checked;
 });
 
 canvas.addEventListener("pointerdown", (event) => {
@@ -396,6 +630,8 @@ window.addEventListener("pointerup", () => {
 });
 
 window.addEventListener("keydown", (event) => {
+  const key = event.key.toLowerCase();
+
   if (event.code === "Space") {
     event.preventDefault();
     state.running = !state.running;
@@ -403,11 +639,11 @@ window.addEventListener("keydown", (event) => {
     updateHud();
   }
 
-  if (event.key.toLowerCase() === "r") {
+  if (key === "r") {
     randomizeGrid();
   }
 
-  if (event.key.toLowerCase() === "c") {
+  if (key === "c") {
     clearGrid();
   }
 });

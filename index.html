@@ -52,11 +52,19 @@
             <select id="preset-select">
               <option value="random">Random Soup</option>
               <option value="glider">Glider</option>
+              <option value="toad">Toad</option>
+              <option value="beacon">Beacon</option>
               <option value="pulsar">Pulsar</option>
+              <option value="r-pentomino">R-pentomino</option>
+              <option value="acorn">Acorn</option>
+              <option value="diehard">Diehard</option>
               <option value="gosper-gun">Gosper Glider Gun</option>
               <option value="lwss">Lightweight Spaceship</option>
             </select>
-            <button id="load-preset" class="secondary">Load Preset</button>
+            <div class="stacked-buttons">
+              <button id="load-preset" class="secondary">Load Preset</button>
+              <button id="random-methuselah" class="ghost">Random Methuselah</button>
+            </div>
           </div>
 
           <div class="control-group buttons">
@@ -89,6 +97,10 @@
             <label class="toggle">
               <input id="grid-toggle" type="checkbox" checked />
               <span>Show grid</span>
+            </label>
+            <label class="toggle">
+              <input id="preserve-resize-toggle" type="checkbox" checked />
+              <span>Keep pattern on cell resize</span>
             </label>
           </div>
 

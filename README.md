@@ -5,10 +5,10 @@ A small standalone recreation of Conway's Game of Life built with plain HTML, CS
 ## Features
 
 - Interactive canvas board with click-and-drag cell painting
-- Start, pause, single-step, clear, and randomize controls
-- Classic presets including glider, pulsar, lightweight spaceship, and Gosper glider gun
+- Start, pause, single-step, clear, randomize, and Random Methuselah controls
+- Classic presets including glider, toad, beacon, pulsar, R-pentomino, acorn, diehard, lightweight spaceship, and Gosper glider gun
 - Adjustable simulation speed, seed density, and cell size
-- Optional edge wrapping and grid overlay
+- Optional edge wrapping, grid overlay, and preserving the current pattern while changing cell size
 - Fully standalone static files with no build step
 
 ## Run It
@@ -27,6 +27,7 @@ Then visit `http://localhost:8080`.
 
 - Click or drag on the board to create live cells
 - Hold `Shift` while dragging to erase
+- Use `Random Methuselah` for a random long-lived seed pattern
 - Press `Space` to start or pause
 - Press `R` to randomize the board
 - Press `C` to clear the board
